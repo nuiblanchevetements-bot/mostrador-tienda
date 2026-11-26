@@ -482,9 +482,10 @@ tfoot td{font-weight:700}
     },fallo);
   }
   function guardarVenta(ef,ta){
-    var t=totalCarro(),ahora=new Date(),lineas=S.carro.map(copia);
+    var t=totalCarro(),ahora=new Date(),lineas=S.carro.map(copia),fv=S.f.fecha,cuando=ahora,pz;
+    if(fv&&/^\d{4}-\d{2}-\d{2}$/.test(fv)){pz=fv.split('-');cuando=new Date(+pz[0],+pz[1]-1,+pz[2],ahora.getHours(),ahora.getMinutes(),ahora.getSeconds());}
     S.ocupado=true;S.aviso=null;pintar();
-    var data={tipo:'venta',ts:ahora.getTime(),dia:dia(ahora),lineas:lineas,subtotal:t.sub,descuento:t.desc,total:t.total,efectivo:r2(ef),tarjeta:r2(ta)};
+    var data={tipo:'venta',ts:cuando.getTime(),dia:dia(cuando),lineas:lineas,subtotal:t.sub,descuento:t.desc,total:t.total,efectivo:r2(ef),tarjeta:r2(ta)};
     crear('ventas',data).then(function(){return ajustarStock(lineas,-1);}).then(function(){
       var como=ef>0&&ta>0?'efectivo y tarjeta':(ta>0?'tarjeta':'efectivo');
       fin('Venta anotada: '+euros(t.total)+' con '+como+'.');
@@ -605,7 +606,7 @@ tfoot td{font-weight:700}
     return m;
   }
   function campo(k,etiqueta,tipo,ph){
-    var t=tipo==='pin'?'password':'text',im=tipo==='dec'?' inputmode="decimal"':(tipo==='pin'||tipo==='num'?' inputmode="numeric"':'');
+    var t=tipo==='pin'?'password':(tipo==='fecha'?'date':'text'),im=tipo==='dec'?' inputmode="decimal"':(tipo==='pin'||tipo==='num'?' inputmode="numeric"':'');
     return '<div class="fila"><label for="f-'+k+'">'+etiqueta+'</label><input class="campo" id="f-'+k+'" data-k="'+k+'" type="'+t+'"'+im+
       ' autocomplete="off" value="'+esc(S.f[k]||'')+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+'></div>';
   }
@@ -747,12 +748,14 @@ tfoot td{font-weight:700}
   }
   function pTicket(){
     var h=cabecera(true)+pasos(5)+avisos()+'<h1>Ticket</h1><ul class="lista">',i,l,det;
+    if(!S.f.fecha)S.f.fecha=dia(new Date());
     for(i=0;i<S.carro.length;i++){
       l=S.carro[i];det=detalle(l);
       h+='<li>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+(det?'<br><span class="hora">'+esc(det)+'</span>':'')+'</div>'+
          '<div class="imp">'+euros(l.precio)+'<br><button class="enlace" data-a="quitar" data-i="'+i+'">Quitar</button></div></li>';
     }
     return h+'</ul><button class="accion sec" data-a="otro">+ Añadir otro artículo</button>'+
+      '<div style="margin-top:16px">'+campo('fecha','Fecha de la venta','fecha')+'</div>'+
       '<div style="margin-top:16px">'+campo('desc','Descuento sobre el ticket (€)','dec','0,00')+'</div>'+
       '<div class="total" id="calc">'+calc()+'</div>'+
       '<button class="accion" data-a="ir" data-p="pago">Cobrar</button>';
@@ -1139,6 +1142,7 @@ tfoot td{font-weight:700}
   app.addEventListener('change',function(ev){
     var t=ev.target;
     if(t&&t.tagName==='SELECT'&&t.getAttribute('data-k')){S.f[t.getAttribute('data-k')]=t.value;return;}
+    if(t&&t.type==='date'&&t.getAttribute('data-k')){S.f[t.getAttribute('data-k')]=t.value;return;}
     if(!t||t.type!=='file'||!t.files||!t.files[0])return;
     if(t.id==='restaurar')restaurar(t.files[0]);else leerFoto(t.files[0]);
   });
