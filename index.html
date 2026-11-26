@@ -445,7 +445,7 @@ tfoot td{font-weight:700}
   /* ---------- acciones ---------- */
   function limpiar(){
     S.modo=null;S.cat=null;S.art=null;S.foto=null;S.blob=null;S.mini=null;S.precio='';S.precioDef=false;S.uds=1;S.f={};S.carro=[];
-    S.ocupado=false;S.nuevaCat=false;S.ver=null;S.dev=null;S.exp=null;S.recierre=false;S.editCats=false;S.quitar=null;S.borrarArt=null;S.borrarTodo=false;S.edit=null;S.repo=null;S.repoFrom=null;
+    S.ocupado=false;S.nuevaCat=false;S.ver=null;S.dev=null;S.exp=null;S.recierre=false;S.editCats=false;S.quitar=null;S.borrarArt=null;S.borrarTodo=false;S.edit=null;S.repo=null;S.repoFrom=null;S.borrarV=false;
   }
   function ir(p){S.pant=p;S.aviso=null;pintar();window.scrollTo(0,0);}
   function fin(texto){limpiar();S.hecho=texto;S.pant='inicio';S.aviso=null;pintar();window.scrollTo(0,0);}
@@ -499,6 +499,16 @@ tfoot td{font-weight:700}
     var vivas=v.lineas.filter(function(l){return !l.devuelta;});
     cambiar('ventas',v.id,{anulada:{ts:Date.now(),motivo:motivo}}).then(function(){return ajustarStock(vivas,1);}).then(function(){
       S.ocupado=false;S.f.motivo='';S.hecho='Venta anulada. Sigue en el historial y las piezas vuelven a la tienda.';pintar();
+    },fallo);
+  }
+  function borrarVenta(){
+    var v=buscarEn('ventas',S.ver);if(!v){S.borrarV=false;return;}
+    S.ocupado=true;S.aviso=null;pintar();
+    var p=Promise.resolve();
+    if(v.tipo==='devolucion'){p=ajustarStock(v.lineas,-1);}
+    else if(!v.anulada){var vivas=v.lineas.filter(function(l){return !l.devuelta;});if(vivas.length)p=ajustarStock(vivas,1);}
+    p.then(function(){return quitarDoc('ventas',v.id);}).then(function(){
+      S.ocupado=false;S.ver=null;S.borrarV=false;S.hecho='Movimiento eliminado del historial.';S.pant='inicio';pintar();window.scrollTo(0,0);
     },fallo);
   }
   function devolver(i,metodo){
@@ -795,6 +805,10 @@ tfoot td{font-weight:700}
       h+='<h2>Anular la venta entera</h2><p class="tenue">La venta no se borra: queda en el historial marcada como anulada, con el motivo, y deja de contar en la caja.</p>'+
          campo('motivo','Motivo','text','Por ejemplo, cobrada dos veces por error')+'<button class="accion peligro" data-a="anular"'+o+'>Anular venta</button>';
     }
+    h+='<h2>Eliminar del historial</h2><p class="tenue">Borra este movimiento para siempre. '+(dev?'La pieza devuelta deja de contar en la tienda.':(v.anulada?'El stock no cambia, ya se devolvió al anular.':'Las piezas vuelven a la tienda.'))+' No se puede deshacer.</p>'+
+       (S.borrarV
+         ?'<button class="accion peligro" data-a="venta-borrar"'+o+'>Sí, eliminar definitivamente</button><button class="accion sec" data-a="venta-borrar-no">No, dejarlo</button>'
+         :'<button class="accion peligro" data-a="venta-borrar">Eliminar venta</button>');
     return h;
   }
   function pCierre(){
@@ -1068,10 +1082,12 @@ tfoot td{font-weight:700}
       else if(c==='tarjeta')guardarVenta(0,t.total);
       else{e=num(S.f.efe);if(e<=0||e>=t.total){S.aviso='Para un pago mixto, escribe una parte en efectivo menor que el total.';pintar();return;}guardarVenta(e,r2(t.total-e));}
     }
-    else if(a==='ver'){S.ver=el.getAttribute('data-id');S.dev=null;S.f.motivo='';ir('detalle');}
+    else if(a==='ver'){S.ver=el.getAttribute('data-id');S.dev=null;S.borrarV=false;S.f.motivo='';ir('detalle');}
     else if(a==='dev'){S.dev=Number(el.getAttribute('data-i'));pintar();}
     else if(a==='dev-si'){devolver(S.dev,el.getAttribute('data-m'));}
     else if(a==='anular'){anularVenta();}
+    else if(a==='venta-borrar'){if(!S.borrarV){S.borrarV=true;pintar();return;}borrarVenta();}
+    else if(a==='venta-borrar-no'){S.borrarV=false;pintar();}
     else if(a==='recierre'){c=buscarEn('cierres',dia(new Date()));S.f.fondo=c?String(c.fondo).replace('.',','):'';S.f.contado='';S.recierre=true;pintar();}
     else if(a==='cerrar'){cerrarCaja();}
     else if(a==='export'){nom=el.getAttribute('data-r');entregar(nombreRango(nom),csvVentas(inicioDe(nom)),'text/csv');}
