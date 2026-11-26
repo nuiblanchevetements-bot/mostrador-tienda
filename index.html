@@ -177,6 +177,7 @@ tfoot td{font-weight:700}
   function dos(n){return (n<10?'0':'')+n;}
   function dia(d){return d.getFullYear()+'-'+dos(d.getMonth()+1)+'-'+dos(d.getDate());}
   function hora(ts){var d=new Date(ts);return dos(d.getHours())+':'+dos(d.getMinutes());}
+  function fcorta(ts){var d=new Date(ts);return dos(d.getDate())+'/'+dos(d.getMonth()+1)+'/'+d.getFullYear();}
   function num(str){var v=parseFloat(String(str==null?'':str).replace(',','.'));return isNaN(v)?0:r2(v);}
   function limpio(s){return String(s==null?'':s).replace(/^\s+|\s+$/g,'');}
   function copia(o){var r={},k;for(k in o){if(Object.prototype.hasOwnProperty.call(o,k))r[k]=o[k];}return r;}
@@ -393,12 +394,28 @@ tfoot td{font-weight:700}
     }
     S.exp={nombre:nombre,texto:texto};pintar();
   }
-  function csvVentas(soloHoy){
+  function inicioDe(rango){
+    var d=new Date();d.setHours(0,0,0,0);
+    if(rango==='hoy')return d.getTime();
+    if(rango==='semana')return d.getTime()-((d.getDay()+6)%7)*86400000;
+    if(rango==='mes')return new Date(d.getFullYear(),d.getMonth(),1).getTime();
+    if(rango==='año')return new Date(d.getFullYear(),0,1).getTime();
+    return 0;
+  }
+  function nombreRango(rango){
+    var d=new Date();
+    if(rango==='hoy')return 'ventas-hoy-'+dia(d)+'.csv';
+    if(rango==='semana')return 'ventas-semana-'+dia(d)+'.csv';
+    if(rango==='mes')return 'ventas-'+d.getFullYear()+'-'+dos(d.getMonth()+1)+'.csv';
+    if(rango==='año')return 'ventas-'+d.getFullYear()+'.csv';
+    return 'ventas-total.csv';
+  }
+  function csvVentas(desde){
     function q(s){return '"'+String(s==null?'':s).replace(/"/g,'""')+'"';}
     function n(x){return r2(x).toFixed(2).replace('.',',');}
     var hoy=dia(new Date()),f=['Fecha;Hora;Ticket;Tipo;Estado;Motivo;Categoria;Articulo;Estampado;Talla;Color;Precio;Coste;Descuento ticket;Total ticket;Efectivo;Tarjeta'],i,j,v,l;
     for(i=D.ventas.length-1;i>=0;i--){
-      v=D.ventas[i];if(soloHoy&&v.dia!==hoy)continue;
+      v=D.ventas[i];if(desde&&v.ts<desde)continue;
       for(j=0;j<v.lineas.length;j++){
         l=v.lineas[j];
         f.push([v.dia,hora(v.ts),q(v.id),v.tipo==='devolucion'?'Devolución':'Venta',
@@ -629,7 +646,7 @@ tfoot td{font-weight:700}
       '<button class="accion" data-a="entrar">Entrar</button>';
   }
   function pInicio(){
-    var hoy=dia(new Date()),r=delDia(hoy),i,v,n=0,filas='',stock=0,vend=0,nom;
+    var hoy=dia(new Date()),r=delDia(hoy),i,v,n=0,filas='',stock=0,nom;
     for(i=0;i<D.ventas.length;i++){
       v=D.ventas[i];if(v.dia!==hoy)continue;n++;
       nom=v.lineas.length===1?titulo(v.lineas[0]):v.lineas.length+' artículos';
@@ -637,7 +654,7 @@ tfoot td{font-weight:700}
         '<div><span'+(v.anulada?' class="tachado"':'')+'>'+esc(nom)+'</span>'+pastillas(v)+'<br><span class="hora">'+hora(v.ts)+'</span></div>'+
         '<div class="imp'+(v.anulada?' tachado':'')+'">'+euros(v.total)+'</div></li>';
     }
-    for(i=0;i<D.articulos.length;i++){stock+=D.articulos[i].stock||0;if(!(D.articulos[i].stock>0))vend++;}
+    for(i=0;i<D.articulos.length;i++)stock+=D.articulos[i].stock||0;
     var c=buscarEn('cierres',hoy);
     return cabecera(false)+avisos()+
       '<div class="dos">'+
@@ -656,7 +673,7 @@ tfoot td{font-weight:700}
       '<div class="tres">'+
         '<button class="cat baja" data-a="ir" data-p="cierre">Cierre de caja<span>'+(c?'Cerrada a las '+hora(c.ts):'Pendiente')+'</span></button>'+
         '<button class="cat baja" data-a="ir" data-p="stock" style="border-color:var(--acento)">Stock<span>'+stock+(stock===1?' pieza':' piezas')+' en tienda</span></button>'+
-        '<button class="cat baja" data-a="ir" data-p="articulos">Artículos<span>Ver y borrar piezas</span></button>'+'<button class="cat baja" data-a="ir" data-p="vendidos">Vendidos<span>'+(vend?vend+(vend===1?' artículo agotado':' artículos agotados'):'Ninguno agotado')+'</span></button>'+
+        '<button class="cat baja" data-a="ir" data-p="articulos">Artículos<span>Ver y borrar piezas</span></button>'+
         '<button class="cat baja" data-a="ir" data-p="informes">Informes<span>Ventas, margen y parados</span></button>'+
         (modo==='claude'?'':'<button class="cat baja" data-a="ir" data-p="ajustes">Ajustes<span>PIN y copia de seguridad</span></button>')+
       '</div>'+
@@ -793,7 +810,7 @@ tfoot td{font-weight:700}
          '<button class="accion" data-a="cerrar"'+o+'>Cerrar caja</button>';
     }
     h+='<h2>Exportar para el gestor</h2><p class="tenue">Archivo CSV que se abre en Excel, con una fila por artículo vendido.</p>'+
-       '<div class="dos"><button class="accion sec" data-a="csv" data-h="1" style="margin-top:0">Ventas de hoy</button><button class="accion sec" data-a="csv" data-h="0" style="margin-top:0">Todas las ventas</button></div>'+exportado();
+       '<div class="dos"><button class="accion sec" data-a="export" data-r="hoy" style="margin-top:0">Ventas de hoy</button><button class="accion sec" data-a="export" data-r="total" style="margin-top:0">Todas las ventas</button></div>'+exportado();
     return h;
   }
   function exportado(){
@@ -802,7 +819,7 @@ tfoot td{font-weight:700}
       '<textarea class="campo" id="exp-texto" readonly>'+esc(S.exp.texto)+'</textarea><button class="accion sec" data-a="copiar">Copiar texto</button>';
   }
   function pInformes(){
-    var pers=[['1','Hoy'],['7','7 días'],['30','30 días'],['0','Todo']],h=cabecera(true,true)+avisos()+'<h1>Informes</h1><div class="resumen">',i,j,v,l,f,ing,pa={},paOrden=[],aid,art,cl;
+    var pers=[['1','Hoy'],['7','7 días'],['30','30 días'],['0','Todo']],h=cabecera(true,true)+avisos()+'<h1>Informes</h1><div class="resumen">',i,j,v,l,f,ing,vl=[],art;
     for(i=0;i<pers.length;i++){h+='<button class="cat baja" data-a="per" data-v="'+pers[i][0]+'"'+(S.per===pers[i][0]?' style="border-color:var(--acento);color:var(--acento)"':'')+'>'+pers[i][1]+'</button>';}
     h+='</div>';
     var ini=new Date();ini.setHours(0,0,0,0);
@@ -815,9 +832,7 @@ tfoot td{font-weight:700}
         if(!g[l.cat]){g[l.cat]={u:0,i:0,m:0};orden.push(l.cat);}
         ing=l.precio*f;g[l.cat].u++;g[l.cat].i+=ing;T.u++;T.i+=ing;
         if(l.coste){g[l.cat].m+=ing-l.coste;T.m+=ing-l.coste;}else sinCoste++;
-        aid=l.articulo||('x'+hash(titulo(l)+'|'+(l.cat||'')));
-        if(!pa[aid]){pa[aid]={u:0,i:0,linea:l};paOrden.push(aid);}
-        pa[aid].u++;pa[aid].i+=ing;
+        vl.push({ts:v.ts,l:l,ing:ing});
       }
     }
     orden.sort(function(a,b){return g[b].i-g[a].i;});
@@ -830,15 +845,15 @@ tfoot td{font-weight:700}
          (sinCoste?'<p class="tenue" style="margin-top:8px">'+sinCoste+(sinCoste===1?' pieza vendida no tiene':' piezas vendidas no tienen')+' precio de coste y no cuentan en el margen.</p>':'');
     }
     h+='<h2>Piezas vendidas</h2>';
-    if(!paOrden.length){h+='<div class="vacio">No hay piezas vendidas en este periodo.</div>';}
+    if(!vl.length){h+='<div class="vacio">No hay piezas vendidas en este periodo.</div>';}
     else{
-      paOrden.sort(function(a,b){return pa[b].i-pa[a].i;});
+      vl.sort(function(a,b){return b.ts-a.ts;});
       h+='<ul class="lista">';
-      for(i=0;i<paOrden.length&&i<40;i++){
-        cl=pa[paOrden[i]];l=cl.linea;art=buscar(l.articulo);
-        h+='<li'+(art?' data-a="art-editar" data-id="'+esc(art.id)+'" data-v="informes" role="button" tabindex="0"':'')+'>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+esc(l.cat||'Sin tipo')+' · '+cl.u+(cl.u===1?' vendida':' vendidas')+'</span></div><div class="imp">'+euros(cl.i)+'</div></li>';
+      for(i=0;i<vl.length&&i<80;i++){
+        l=vl[i].l;art=buscar(l.articulo);
+        h+='<li'+(art?' data-a="art-editar" data-id="'+esc(art.id)+'" data-v="informes" role="button" tabindex="0"':'')+'>'+miniatura(imgLinea(l))+'<div>'+esc(titulo(l))+'<br><span class="hora">'+esc(l.cat||'Sin tipo')+' · '+fcorta(vl[i].ts)+'</span></div><div class="imp">'+euros(vl[i].ing)+'</div></li>';
       }
-      h+='</ul>'+(paOrden.length>40?'<p class="tenue" style="margin-top:8px">Y '+(paOrden.length-40)+' más.</p>':'')+'<p class="tenue" style="margin-top:8px">Toca una pieza para abrir su ficha.</p>';
+      h+='</ul>'+(vl.length>80?'<p class="tenue" style="margin-top:8px">Y '+(vl.length-80)+' más.</p>':'')+'<p class="tenue" style="margin-top:8px">Toca una pieza para abrir su ficha.</p>';
     }
     var limite=Date.now()-60*86400000,par=D.articulos.filter(function(a){return (a.stock||0)>0&&(a.creado||0)<limite;});
     par.sort(function(a,b){return (a.creado||0)-(b.creado||0);});
@@ -852,6 +867,14 @@ tfoot td{font-weight:700}
       }
       h+='</ul>'+(par.length>15?'<p class="tenue" style="margin-top:8px">Y '+(par.length-15)+' más.</p>':'');
     }
+    h+='<h2>Descargar para el gestor</h2><p class="tenue">Archivo CSV (se abre en Excel), con una fila por artículo vendido.</p>'+
+       '<div class="tres">'+
+       '<button class="accion sec" data-a="export" data-r="hoy" style="margin-top:0">Hoy</button>'+
+       '<button class="accion sec" data-a="export" data-r="semana" style="margin-top:0">Esta semana</button>'+
+       '<button class="accion sec" data-a="export" data-r="mes" style="margin-top:0">Este mes</button>'+
+       '<button class="accion sec" data-a="export" data-r="año" style="margin-top:0">Este año</button>'+
+       '<button class="accion sec" data-a="export" data-r="total" style="margin-top:0">Todo</button>'+
+       '</div>'+exportado();
     return h;
   }
   function pArticulos(){
@@ -935,15 +958,6 @@ tfoot td{font-weight:700}
       (S.borrarTodo?'<button class="accion sec" data-a="todo-no">No, dejarlo como está</button>':'')+
       '<h2>Instalar en el iPad</h2><p class="tenue">Abre esta página en Safari, toca Compartir y elige Añadir a pantalla de inicio. Se abrirá a pantalla completa y funcionará sin conexión.</p>';
   }
-  function pVendidos(){
-    var h=cabecera(true,true)+avisos()+'<h1>Artículos agotados</h1><p class="tenue">Las piezas que ya has vendido del todo. No se borran: cuando hagas otra igual, toca «Volver a subir» y vuelve a la tienda con su foto y su precio ya puestos.</p>',i,a,det,n=0,filas='';
-    for(i=0;i<D.articulos.length;i++){
-      a=D.articulos[i];if(a.stock>0)continue;n++;det=detalle(a);
-      filas+='<li>'+miniatura(src(a))+'<div>'+esc(titulo(a))+(det?'<br><span class="hora">'+esc(det)+'</span>':'')+'</div>'+
-        '<div class="imp">'+euros(a.precio)+'<br><button class="enlace ok" data-a="reponer" data-id="'+esc(a.id)+'">Volver a subir</button></div></li>';
-    }
-    return h+(n?'<ul class="lista">'+filas+'</ul>':'<div class="vacio">Todavía no hay artículos agotados. Aquí aparecerán cuando vendas la última unidad de una pieza.</div>');
-  }
   function pDuplicar(){
     var h=cabecera(true)+avisos()+'<h1>¿Cuál quieres repetir?</h1><p class="tenue">Elige una pieza ya creada para añadir más unidades sin repetir la foto ni la ficha.</p>',i,a,det,g='';
     if(!D.articulos.length)return h+'<div class="vacio">Aún no has creado ningún artículo.</div>';
@@ -975,7 +989,7 @@ tfoot td{font-weight:700}
       fin(titulo(a)+': '+add+(add===1?' unidad vuelve':' unidades vuelven')+' a la tienda.');
     },fallo);
   }
-  var PANT={cat:pCat,foto:pFoto,ficha:pFicha,elegir:pElegir,precio:pPrecio,ticket:pTicket,pago:pPago,detalle:pDetalle,cierre:pCierre,informes:pInformes,ajustes:pAjustes,articulos:pArticulos,editar:pEditar,stock:pStock,vendidos:pVendidos,duplicar:pDuplicar,reponer:pReponer};
+  var PANT={cat:pCat,foto:pFoto,ficha:pFicha,elegir:pElegir,precio:pPrecio,ticket:pTicket,pago:pPago,detalle:pDetalle,cierre:pCierre,informes:pInformes,ajustes:pAjustes,articulos:pArticulos,editar:pEditar,stock:pStock,duplicar:pDuplicar,reponer:pReponer};
   function pintar(){
     if(modo!=='claude'){D.articulos.sort(function(a,b){return (b.creado||0)-(a.creado||0);});D.ventas.sort(function(a,b){return (b.ts||0)-(a.ts||0);});}
     else{D.articulos.sort(function(a,b){return (b.creado||0)-(a.creado||0);});}
@@ -1057,7 +1071,7 @@ tfoot td{font-weight:700}
     else if(a==='anular'){anularVenta();}
     else if(a==='recierre'){c=buscarEn('cierres',dia(new Date()));S.f.fondo=c?String(c.fondo).replace('.',','):'';S.f.contado='';S.recierre=true;pintar();}
     else if(a==='cerrar'){cerrarCaja();}
-    else if(a==='csv'){c=el.getAttribute('data-h')==='1';entregar('ventas-'+(c?dia(new Date()):'todas')+'.csv',csvVentas(c),'text/csv');}
+    else if(a==='export'){nom=el.getAttribute('data-r');entregar(nombreRango(nom),csvVentas(inicioDe(nom)),'text/csv');}
     else if(a==='copiar'){
       c=document.getElementById('exp-texto');
       if(c){c.focus();c.select();try{c.setSelectionRange(0,c.value.length);}catch(x){}
