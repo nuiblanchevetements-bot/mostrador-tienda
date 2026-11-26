@@ -164,7 +164,7 @@ tfoot td{font-weight:700}
   var COLS = ['articulos','ventas','cierres','config'];
   var db = null, assets = null, dl = null, idb = null, modo = 'cargando';   /* claude | local | memoria */
   var listo = false, lento = false;
-  var D = {articulos:[], ventas:[], cierres:[]}, cats = CATS_BASE.slice(), pin = null;
+  var D = {articulos:[], ventas:[], cierres:[]}, cats = CATS_BASE.slice(), pin = null, colExtra = [], estExtra = [];
   var S = {pant:'inicio', modo:null, cat:null, art:null, foto:null, blob:null, mini:null, precio:'', uds:1,
            f:{}, carro:[], ocupado:false, aviso:null, hecho:null, nuevaCat:false, ver:null, dev:null,
            per:'7', exp:null, bloqueado:false, recierre:false, editCats:false, quitar:null, borrarArt:null, borrarTodo:false, edit:null, volver:'articulos', filtro:null};
@@ -260,6 +260,31 @@ tfoot td{font-weight:700}
     if(modo==='claude'){return db.doc('config/categorias').set({lista:cats});}
     return idbPut('config',{id:'categorias',lista:cats});
   }
+  function guardarColores(){
+    if(modo==='claude'){return db.doc('config/colores').set({lista:colExtra});}
+    return idbPut('config',{id:'colores',lista:colExtra});
+  }
+  function guardarEstampados(){
+    if(modo==='claude'){return db.doc('config/estampados').set({lista:estExtra});}
+    return idbPut('config',{id:'estampados',lista:estExtra});
+  }
+  function nombresOpc(k){
+    var base=k==='color'?COLORES.map(function(x){return x[0];}):ESTAMPADOS.slice();
+    var ext=k==='color'?colExtra.map(function(x){return x[0];}):estExtra.slice();
+    return base.concat(ext);
+  }
+  function anadirOpc(k){
+    var nom=k==='color'?limpio(S.f.nuevoColorNombre):limpio(S.f.nuevoEstampado);
+    if(!nom){S.aviso='Escribe el nombre.';pintar();return;}
+    var nn=nombresOpc(k),z,dup=false;
+    for(z=0;z<nn.length;z++){if(String(nn[z]).toLowerCase()===nom.toLowerCase()){dup=true;break;}}
+    if(dup){S.f[k]=nom;S.addOpc=null;S.aviso=null;if(k==='color')S.f.nuevoColorNombre='';else S.f.nuevoEstampado='';pintar();return;}
+    var guardar;
+    if(k==='color'){colExtra=colExtra.concat([[nom,S.f.nuevoColorHex||'#888888']]);S.f.color=nom;S.f.nuevoColorNombre='';guardar=guardarColores();}
+    else{estExtra=estExtra.concat([nom]);S.f.estampado=nom;S.f.nuevoEstampado='';guardar=guardarEstampados();}
+    S.addOpc=null;S.aviso=null;pintar();
+    guardar.then(function(){pintar();},fallo);
+  }
   function ajustarStock(lineas,signo){
     var cuenta={},ids=[],i,id;
     for(i=0;i<lineas.length;i++){id=lineas[i].articulo;if(!id)continue;if(!cuenta[id]){cuenta[id]=0;ids.push(id);}cuenta[id]++;}
@@ -290,8 +315,8 @@ tfoot td{font-weight:700}
   function leerTodo(){
     return Promise.all([leerStore('articulos'),leerStore('ventas'),leerStore('cierres'),leerStore('config')]).then(function(r){
       D.articulos=r[0];D.ventas=r[1].map(norm);D.cierres=r[2];
-      cats=CATS_BASE.slice();pin=null;
-      r[3].forEach(function(c){if(c.id==='categorias'&&c.lista&&c.lista.length)cats=c.lista.slice();if(c.id==='pin')pin=c.v;});
+      cats=CATS_BASE.slice();pin=null;colExtra=[];estExtra=[];
+      r[3].forEach(function(c){if(c.id==='categorias'&&c.lista&&c.lista.length)cats=c.lista.slice();if(c.id==='pin')pin=c.v;if(c.id==='colores'&&c.lista)colExtra=c.lista.slice();if(c.id==='estampados'&&c.lista)estExtra=c.lista.slice();});
     });
   }
   function abrirLocal(){
@@ -347,6 +372,8 @@ tfoot td{font-weight:700}
         var d=s.exists?s.data():null;
         cats=(d&&d.lista&&d.lista.length)?d.lista.slice():CATS_BASE.slice();llego(s);
       },murio);
+      db.doc('config/colores').onSnapshot(function(s){var d=s.exists?s.data():null;colExtra=(d&&d.lista)?d.lista.slice():[];llego(s);},murio);
+      db.doc('config/estampados').onSnapshot(function(s){var d=s.exists?s.data():null;estExtra=(d&&d.lista)?d.lista.slice():[];llego(s);},murio);
     },function(){clearTimeout(reloj);iniciarLocal();});
   }
 
@@ -447,7 +474,7 @@ tfoot td{font-weight:700}
     S.modo=null;S.cat=null;S.art=null;S.foto=null;S.blob=null;S.mini=null;S.precio='';S.precioDef=false;S.uds=1;S.f={};S.carro=[];
     S.ocupado=false;S.nuevaCat=false;S.ver=null;S.dev=null;S.exp=null;S.recierre=false;S.editCats=false;S.quitar=null;S.borrarArt=null;S.borrarTodo=false;S.edit=null;S.repo=null;S.repoFrom=null;S.borrarV=false;
   }
-  function ir(p){S.pant=p;S.aviso=null;pintar();window.scrollTo(0,0);}
+  function ir(p){S.pant=p;S.aviso=null;S.addOpc=null;pintar();window.scrollTo(0,0);}
   function fin(texto){limpiar();S.hecho=texto;S.pant='inicio';S.aviso=null;pintar();window.scrollTo(0,0);}
 
   function guardarArticulo(){
@@ -577,13 +604,25 @@ tfoot td{font-weight:700}
     ['Celeste','#8ec5ec'],['Morado','#6f3f9a'],['Multicolor','linear-gradient(90deg,#c62828,#f2c94c,#3f8f4a,#2f5fb0)']];
   var ESTAMPADOS=['Liso','Rayas','Cuadros','Vichy','Flores','Étnico','Montañas','Leopardo'];
   function campoOpc(k,etiqueta,ph,opts,conMuestra){
+    opts=opts.concat(k==='color'?colExtra:(k==='estampado'?estExtra:[]));
     var h=campo(k,etiqueta,'text',ph)+'<div class="chips">',i,v,act=limpio(S.f[k]).toLowerCase(),det=k==='color'?S.f.colorDet:null;
     for(i=0;i<opts.length;i++){
       v=conMuestra?opts[i][0]:opts[i];
       h+='<button class="chip'+(act===v.toLowerCase()?' sel':'')+(det===v&&act!==v.toLowerCase()?' det':'')+'" data-a="opc" data-k="'+k+'" data-v="'+esc(v)+'">'+
          (conMuestra?'<i style="background:'+opts[i][1]+'"></i>':'')+esc(v)+'</button>';
     }
+    h+='<button class="chip det" data-a="opc-add" data-k="'+k+'">+ Añadir</button>';
     h+='</div>';
+    if(S.addOpc===k){
+      if(conMuestra){
+        h+='<div class="fila" style="margin-top:4px">'+campo('nuevoColorNombre','Nombre del color nuevo','text','Por ejemplo, Verde oliva')+
+           '<label style="display:inline-flex;align-items:center;gap:10px;margin-top:8px">Muestra: <input type="color" data-k="nuevoColorHex" value="'+esc(S.f.nuevoColorHex||'#888888')+'" style="width:54px;height:42px;padding:2px;border:2px solid var(--linea);border-radius:10px;background:var(--panel)"></label>'+
+           '<div class="dos" style="margin-top:8px"><button class="accion sec" data-a="opc-guardar" data-k="color" style="margin-top:0">Guardar color</button><button class="accion sec" data-a="opc-cancelar" style="margin-top:0">Cancelar</button></div></div>';
+      }else{
+        h+='<div class="fila" style="margin-top:4px">'+campo('nuevoEstampado','Nombre del estampado nuevo','text','Por ejemplo, Topos')+
+           '<div class="dos" style="margin-top:8px"><button class="accion sec" data-a="opc-guardar" data-k="estampado" style="margin-top:0">Guardar estampado</button><button class="accion sec" data-a="opc-cancelar" style="margin-top:0">Cancelar</button></div></div>';
+      }
+    }
     if(det)h+='<p class="tenue">Color detectado en la foto: <b>'+esc(det)+'</b>. Compruébalo: la luz y el fondo pueden engañar.</p>';
     return h;
   }
@@ -1110,6 +1149,9 @@ tfoot td{font-weight:700}
     else if(a==='reponer'){S.repoFrom=S.pant;S.repo=el.getAttribute('data-id');S.uds=1;S.aviso=null;ir('reponer');}
     else if(a==='reponer-ok'){reponerArticulo();}
     else if(a==='opc'){c=el.getAttribute('data-k');S.f[c]=(limpio(S.f[c]).toLowerCase()===el.getAttribute('data-v').toLowerCase())?'':el.getAttribute('data-v');pintar();}
+    else if(a==='opc-add'){S.addOpc=el.getAttribute('data-k');S.aviso=null;pintar();}
+    else if(a==='opc-cancelar'){S.addOpc=null;S.aviso=null;pintar();}
+    else if(a==='opc-guardar'){anadirOpc(el.getAttribute('data-k'));}
     else if(a==='art-borrar'){
       c=el.getAttribute('data-id');
       if(S.borrarArt!==c){S.borrarArt=c;pintar();return;}
