@@ -404,20 +404,26 @@ tfoot td{font-weight:700}
     };
     fr.readAsDataURL(file);
   }
-  function entregar(nombre,texto,tipo){
+  function entregar(nombre,texto,tipo,grande){
     S.exp=null;
     if(dl){
       dl.save({filename:nombre,data:texto}).then(function(){S.hecho='Archivo '+nombre+' guardado.';pintar();},function(e){
         if(e&&e.code==='declined'){pintar();return;}
+        if(grande){S.aviso='No se ha podido guardar el archivo. Vuelve a intentarlo.';pintar();return;}
         S.exp={nombre:nombre,texto:texto};pintar();
       });
       return;
     }
     if(modo!=='claude'){
       try{
-        var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;
+        var u=URL.createObjectURL(new Blob([texto],{type:grande?'application/octet-stream':tipo})),a=document.createElement('a');
+        a.href=u;a.download=nombre;a.style.display='none';
         document.body.appendChild(a);a.click();document.body.removeChild(a);
-      }catch(e){}
+        setTimeout(function(){try{URL.revokeObjectURL(u);}catch(x){}},60000);
+        if(grande){S.hecho='Copia descargada: '+nombre+'. En el iPad está en la app Archivos, carpeta Descargas.';pintar();return;}
+      }catch(e){
+        if(grande){S.aviso='Este navegador no deja descargar el archivo. Abre la app en Safari y vuelve a intentarlo.';pintar();return;}
+      }
     }
     S.exp={nombre:nombre,texto:texto};pintar();
   }
@@ -1177,7 +1183,7 @@ tfoot td{font-weight:700}
       pin=null;
       idbPut('config',{id:'pin',v:null}).then(function(){S.hecho='PIN quitado.';pintar();},fallo);
     }
-    else if(a==='copia'){entregar('mostrador-copia-'+dia(new Date())+'.json',JSON.stringify({version:2,fecha:Date.now(),cats:cats,articulos:D.articulos,ventas:D.ventas,cierres:D.cierres}),'application/json');}
+    else if(a==='copia'){entregar('mostrador-copia-'+dia(new Date())+'.json',JSON.stringify({version:2,fecha:Date.now(),cats:cats,articulos:D.articulos,ventas:D.ventas,cierres:D.cierres}),'application/json',true);}
   }
   function objetivo(ev){
     var el=ev.target;
